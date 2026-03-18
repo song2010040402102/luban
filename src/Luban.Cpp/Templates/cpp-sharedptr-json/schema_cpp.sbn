@@ -1,0 +1,282 @@
+#include "{{__schema_header_file}}"
+
+{{namespace_with_grace_begin __top_module}}
+
+{{~for bean in __beans~}}
+
+bool {{make_cpp_name bean.full_name}}::deserialize(const Value& _json)
+{
+    {{~if bean.parent_def_type~}}
+    if (!{{make_cpp_name bean.parent_def_type.full_name}}::deserialize(_json))
+    {
+        return false;
+    }
+    {{~end~}}
+
+    {{~ for field in bean.export_fields ~}}
+    {{~# Check for SharedPtr types FIRST (before is_enum/is_bean) because SharedPtr<Enum> also has is_enum=true ~}}
+    {{~ type_name = declaring_type_name field.ctype ~}}
+    {{~if type_name | string.starts_with "::luban::SharedPtr<" ~}}
+        {
+            auto _it = _json.FindMember("{{field.name}}");
+            if (_it != _json.MemberEnd() && !_it->value.IsNull()) {
+                {{~# Extract inner type using regex ~}}
+                {{~ inner_type = type_name | regex.replace "^::luban::SharedPtr<(.+)>$" "$1" ~}}
+                {{~if field.ctype.is_bean~}}
+                    {{~# For abstract beans, use deserialize method; for concrete beans, use LUBAN_NEW + deserialize ~}}
+                    {{~if field.ctype.def_bean.is_abstract_type~}}
+                        {{format_field_name __code_style field.name}} = {{inner_type}}::deserialize{{field.ctype.def_bean.name}}(_it->value);
+                    {{~else~}}
+                        {{format_field_name __code_style field.name}}.reset(LUBAN_NEW({{inner_type}}));
+                        {{format_field_name __code_style field.name}}->deserialize(_it->value);
+                    {{~end~}}
+                {{~else if field.ctype.is_enum~}}
+                    {{format_field_name __code_style field.name}}.reset(LUBAN_NEW({{inner_type}})(({{inner_type}})_it->value.GetInt()));
+                {{~# For primitive types, match by inner type name ~}}
+                {{~else if inner_type == "::luban::int32" || inner_type == "int32" || inner_type == "int"~}}
+                    {{format_field_name __code_style field.name}}.reset(LUBAN_NEW({{inner_type}})(_it->value.GetInt()));
+                {{~else if inner_type == "::luban::int64" || inner_type == "int64" || inner_type == "long long"~}}
+                    {{format_field_name __code_style field.name}}.reset(LUBAN_NEW({{inner_type}})(_it->value.GetInt64()));
+                {{~else if inner_type == "::luban::String" || inner_type == "String" || inner_type == "std::string"~}}
+                    {{format_field_name __code_style field.name}}.reset(LUBAN_NEW({{inner_type}})(_it->value.GetString()));
+                {{~else if inner_type == "bool"~}}
+                    {{format_field_name __code_style field.name}}.reset(LUBAN_NEW({{inner_type}})(_it->value.GetBool()));
+                {{~else if inner_type == "float" || inner_type == "::luban::float32"~}}
+                    {{format_field_name __code_style field.name}}.reset(LUBAN_NEW({{inner_type}})(_it->value.GetFloat()));
+                {{~else if inner_type == "double" || inner_type == "::luban::float64"~}}
+                    {{format_field_name __code_style field.name}}.reset(LUBAN_NEW({{inner_type}})(_it->value.GetDouble()));
+                {{~end~}}
+            }
+        }
+    {{~# Handle basic primitive types using type name matching (is_int, is_string etc. return null) ~}}
+    {{~else if type_name == "::luban::int32" || type_name == "int32" || type_name == "int"~}}
+        { auto _it = _json.FindMember("{{field.name}}"); if (_it != _json.MemberEnd() && !_it->value.IsNull()) {{format_field_name __code_style field.name}} = _it->value.GetInt(); }
+    {{~else if type_name == "::luban::int64" || type_name == "int64" || type_name == "long long"~}}
+        { auto _it = _json.FindMember("{{field.name}}"); if (_it != _json.MemberEnd() && !_it->value.IsNull()) {{format_field_name __code_style field.name}} = _it->value.GetInt64(); }
+    {{~else if type_name == "::luban::int16" || type_name == "int16" || type_name == "short"~}}
+        { auto _it = _json.FindMember("{{field.name}}"); if (_it != _json.MemberEnd() && !_it->value.IsNull()) {{format_field_name __code_style field.name}} = ({{type_name}})_it->value.GetInt(); }
+    {{~else if type_name == "::luban::byte" || type_name == "uint8" || type_name == "unsigned char"~}}
+        { auto _it = _json.FindMember("{{field.name}}"); if (_it != _json.MemberEnd() && !_it->value.IsNull()) {{format_field_name __code_style field.name}} = ({{type_name}})_it->value.GetUint(); }
+    {{~else if type_name == "::luban::float32" || type_name == "float"~}}
+        { auto _it = _json.FindMember("{{field.name}}"); if (_it != _json.MemberEnd() && !_it->value.IsNull()) {{format_field_name __code_style field.name}} = _it->value.GetFloat(); }
+    {{~else if type_name == "::luban::float64" || type_name == "double"~}}
+        { auto _it = _json.FindMember("{{field.name}}"); if (_it != _json.MemberEnd() && !_it->value.IsNull()) {{format_field_name __code_style field.name}} = _it->value.GetDouble(); }
+    {{~else if type_name == "::luban::String" || type_name == "String" || type_name == "std::string"~}}
+        { auto _it = _json.FindMember("{{field.name}}"); if (_it != _json.MemberEnd() && !_it->value.IsNull()) {{format_field_name __code_style field.name}} = _it->value.GetString(); }
+    {{~else if type_name == "bool"~}}
+        { auto _it = _json.FindMember("{{field.name}}"); if (_it != _json.MemberEnd() && !_it->value.IsNull()) {{format_field_name __code_style field.name}} = _it->value.GetBool(); }
+    {{~else if type_name == "::luban::datetime" || type_name == "datetime"~}}
+        { auto _it = _json.FindMember("{{field.name}}"); if (_it != _json.MemberEnd() && !_it->value.IsNull()) {{format_field_name __code_style field.name}} = _it->value.GetInt64(); }
+    {{~else if field.ctype.is_enum~}}
+        { auto _it = _json.FindMember("{{field.name}}"); if (_it != _json.MemberEnd() && !_it->value.IsNull()) {{format_field_name __code_style field.name}} = ({{type_name}})_it->value.GetInt(); }
+    {{~# Handle container types with SharedPtr elements ~}}
+    {{~else if type_name | string.starts_with "::luban::Vector<::luban::SharedPtr<" ~}}
+        {
+            auto _it = _json.FindMember("{{field.name}}");
+            if (_it != _json.MemberEnd() && _it->value.IsArray()) {
+                {{~ inner_type = type_name | regex.replace "^::luban::Vector<::luban::SharedPtr<(.+)>>$" "$1" ~}}
+                for (auto _arr_it = _it->value.Begin(); _arr_it != _it->value.End(); ++_arr_it) {
+                    ::luban::SharedPtr<{{inner_type}}> _elem;
+                    {{~# Check if inner type is abstract bean ~}}
+                    {{~if field.ctype.element_type.def_bean.is_abstract_type~}}
+                        _elem = {{inner_type}}::deserialize{{field.ctype.element_type.def_bean.name}}(*_arr_it);
+                    {{~else~}}
+                        _elem.reset(LUBAN_NEW({{inner_type}}));
+                        _elem->deserialize(*_arr_it);
+                    {{~end~}}
+                    {{format_field_name __code_style field.name}}.push_back(_elem);
+                }
+            }
+        }
+    {{~else if type_name | string.starts_with "::luban::Array<::luban::SharedPtr<" ~}}
+        {
+            auto _it = _json.FindMember("{{field.name}}");
+            if (_it != _json.MemberEnd() && _it->value.IsArray()) {
+                {{~ inner_type = type_name | regex.replace "^::luban::Array<::luban::SharedPtr<(.+)>>$" "$1" ~}}
+                for (auto _arr_it = _it->value.Begin(); _arr_it != _it->value.End(); ++_arr_it) {
+                    ::luban::SharedPtr<{{inner_type}}> _elem;
+                    {{~if field.ctype.element_type.def_bean.is_abstract_type~}}
+                        _elem = {{inner_type}}::deserialize{{field.ctype.element_type.def_bean.name}}(*_arr_it);
+                    {{~else~}}
+                        _elem.reset(LUBAN_NEW({{inner_type}}));
+                        _elem->deserialize(*_arr_it);
+                    {{~end~}}
+                    {{format_field_name __code_style field.name}}.push_back(_elem);
+                }
+            }
+        }
+    {{~# Handle basic container types (Array, Vector, HashSet) with primitive/enum/bean elements ~}}
+    {{~else if type_name | string.starts_with "::luban::Array<" ~}}
+        {
+            auto _it = _json.FindMember("{{field.name}}");
+            if (_it != _json.MemberEnd() && _it->value.IsArray()) {
+                for (auto _arr_it = _it->value.Begin(); _arr_it != _it->value.End(); ++_arr_it) {
+                    {{~ elem_type_name = type_name | regex.replace "^::luban::Array<(.+)>$" "$1" ~}}
+                    {{~if field.ctype.element_type.is_enum~}}
+                        {{format_field_name __code_style field.name}}.push_back(({{elem_type_name}})_arr_it->GetInt());
+                    {{~else if field.ctype.element_type.is_bean~}}
+                        {{elem_type_name}} _elem;
+                        _elem = {{elem_type_name}}::deserialize{{field.ctype.element_type.def_bean.name}}(*_arr_it);
+                        {{format_field_name __code_style field.name}}.push_back(_elem);
+                    {{~else if elem_type_name == "::luban::int32" || elem_type_name == "int32" || elem_type_name == "int"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetInt());
+                    {{~else if elem_type_name == "::luban::int64" || elem_type_name == "int64" || elem_type_name == "long long"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetInt64());
+                    {{~else if elem_type_name == "::luban::int16" || elem_type_name == "int16" || elem_type_name == "short"~}}
+                        {{format_field_name __code_style field.name}}.push_back((short)_arr_it->GetInt());
+                    {{~else if elem_type_name == "::luban::byte" || elem_type_name == "uint8" || elem_type_name == "unsigned char"~}}
+                        {{format_field_name __code_style field.name}}.push_back((unsigned char)_arr_it->GetUint());
+                    {{~else if elem_type_name == "::luban::float32" || elem_type_name == "float"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetFloat());
+                    {{~else if elem_type_name == "::luban::float64" || elem_type_name == "double"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetDouble());
+                    {{~else if elem_type_name == "::luban::String" || elem_type_name == "String" || elem_type_name == "std::string"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetString());
+                    {{~else if elem_type_name == "bool"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetBool());
+                    {{~end~}}
+                }
+            }
+        }
+    {{~else if type_name | string.starts_with "::luban::Vector<" ~}}
+        {
+            auto _it = _json.FindMember("{{field.name}}");
+            if (_it != _json.MemberEnd() && _it->value.IsArray()) {
+                for (auto _arr_it = _it->value.Begin(); _arr_it != _it->value.End(); ++_arr_it) {
+                    {{~ elem_type_name = type_name | regex.replace "^::luban::Vector<(.+)>$" "$1" ~}}
+                    {{~if field.ctype.element_type.is_enum~}}
+                        {{format_field_name __code_style field.name}}.push_back(({{elem_type_name}})_arr_it->GetInt());
+                    {{~else if field.ctype.element_type.is_bean~}}
+                        {{elem_type_name}} _elem;
+                        _elem = {{elem_type_name}}::deserialize{{field.ctype.element_type.def_bean.name}}(*_arr_it);
+                        {{format_field_name __code_style field.name}}.push_back(_elem);
+                    {{~else if elem_type_name == "::luban::int32" || elem_type_name == "int32" || elem_type_name == "int"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetInt());
+                    {{~else if elem_type_name == "::luban::int64" || elem_type_name == "int64" || elem_type_name == "long long"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetInt64());
+                    {{~else if elem_type_name == "::luban::int16" || elem_type_name == "int16" || elem_type_name == "short"~}}
+                        {{format_field_name __code_style field.name}}.push_back((short)_arr_it->GetInt());
+                    {{~else if elem_type_name == "::luban::byte" || elem_type_name == "uint8" || elem_type_name == "unsigned char"~}}
+                        {{format_field_name __code_style field.name}}.push_back((unsigned char)_arr_it->GetUint());
+                    {{~else if elem_type_name == "::luban::float32" || elem_type_name == "float"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetFloat());
+                    {{~else if elem_type_name == "::luban::float64" || elem_type_name == "double"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetDouble());
+                    {{~else if elem_type_name == "::luban::String" || elem_type_name == "String" || elem_type_name == "std::string"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetString());
+                    {{~else if elem_type_name == "bool"~}}
+                        {{format_field_name __code_style field.name}}.push_back(_arr_it->GetBool());
+                    {{~end~}}
+                }
+            }
+        }
+    {{~else if type_name | string.starts_with "::luban::HashSet<" ~}}
+        {
+            auto _it = _json.FindMember("{{field.name}}");
+            if (_it != _json.MemberEnd() && _it->value.IsArray()) {
+                for (auto _arr_it = _it->value.Begin(); _arr_it != _it->value.End(); ++_arr_it) {
+                    {{~ elem_type_name = type_name | regex.replace "^::luban::HashSet<(.+)>$" "$1" ~}}
+                    {{~if field.ctype.element_type.is_enum~}}
+                        {{format_field_name __code_style field.name}}.insert(({{elem_type_name}})_arr_it->GetInt());
+                    {{~else if elem_type_name == "::luban::int32" || elem_type_name == "int32" || elem_type_name == "int"~}}
+                        {{format_field_name __code_style field.name}}.insert(_arr_it->GetInt());
+                    {{~else if elem_type_name == "::luban::int64" || elem_type_name == "int64" || elem_type_name == "long long"~}}
+                        {{format_field_name __code_style field.name}}.insert(_arr_it->GetInt64());
+                    {{~else if elem_type_name == "::luban::int16" || elem_type_name == "int16" || elem_type_name == "short"~}}
+                        {{format_field_name __code_style field.name}}.insert((short)_arr_it->GetInt());
+                    {{~else if elem_type_name == "::luban::byte" || elem_type_name == "uint8" || elem_type_name == "unsigned char"~}}
+                        {{format_field_name __code_style field.name}}.insert((unsigned char)_arr_it->GetUint());
+                    {{~else if elem_type_name == "::luban::String" || elem_type_name == "String" || elem_type_name == "std::string"~}}
+                        {{format_field_name __code_style field.name}}.insert(_arr_it->GetString());
+                    {{~else if elem_type_name == "bool"~}}
+                        {{format_field_name __code_style field.name}}.insert(_arr_it->GetBool());
+                    {{~end~}}
+                }
+            }
+        }
+    {{~else if field.ctype.is_bean~}}
+        {
+            auto _it = _json.FindMember("{{field.name}}");
+            if (_it != _json.MemberEnd()) {
+                {{format_field_name __code_style field.name}} = {{make_type_cpp_name field.ctype.def_bean}}::deserialize{{field.ctype.def_bean.name}}(_it->value);
+            }
+        }
+    {{~else if field.ctype.is_map~}}
+        {
+            auto _it = _json.FindMember("{{field.name}}");
+            if (_it != _json.MemberEnd() && _it->value.IsObject()) {
+                for (auto _map_it = _it->value.MemberBegin(); _map_it != _it->value.MemberEnd(); ++_map_it) {
+                    {{~# Determine key conversion function based on the declaring type name ~}}
+                    {{~ key_type_name = declaring_type_name field.ctype.key_type ~}}
+                    {{~if key_type_name == "int" || key_type_name == "::luban::int32" || key_type_name == "::luban::int16" || key_type_name == "::luban::uint32" || key_type_name == "::luban::uint16" || key_type_name == "::luban::byte" || key_type_name == "::luban::int8" || key_type_name == "::luban::uint8"~}}
+                        auto _key = std::stoi(_map_it->name.GetString());
+                    {{~else if key_type_name == "long long" || key_type_name == "::luban::int64" || key_type_name == "::luban::uint64"~}}
+                        auto _key = std::stoll(_map_it->name.GetString());
+                    {{~else if field.ctype.key_type.is_enum~}}
+                        auto _key = ({{key_type_name}})std::stoi(_map_it->name.GetString());
+                    {{~else~}}
+                        const char* _key = _map_it->name.GetString();
+                    {{~end~}}
+                    {{~# Determine value assignment using type name matching ~}}
+                    {{~ value_type_name = declaring_type_name field.ctype.value_type ~}}
+                    {{~if value_type_name == "bool"~}}
+                        {{format_field_name __code_style field.name}}[_key] = _map_it->value.GetBool();
+                    {{~else if value_type_name == "::luban::int32" || value_type_name == "int32" || value_type_name == "int" || value_type_name == "::luban::int16" || value_type_name == "int16" || value_type_name == "::luban::byte" || value_type_name == "uint8" || value_type_name == "unsigned char"~}}
+                        {{format_field_name __code_style field.name}}[_key] = _map_it->value.GetInt();
+                    {{~else if value_type_name == "::luban::int64" || value_type_name == "int64" || value_type_name == "long long" || value_type_name == "::luban::datetime" || value_type_name == "datetime"~}}
+                        {{format_field_name __code_style field.name}}[_key] = _map_it->value.GetInt64();
+                    {{~else if value_type_name == "::luban::float32" || value_type_name == "float"~}}
+                        {{format_field_name __code_style field.name}}[_key] = _map_it->value.GetFloat();
+                    {{~else if value_type_name == "::luban::float64" || value_type_name == "double"~}}
+                        {{format_field_name __code_style field.name}}[_key] = _map_it->value.GetDouble();
+                    {{~else if value_type_name == "::luban::String" || value_type_name == "String" || value_type_name == "std::string"~}}
+                        {{format_field_name __code_style field.name}}[_key] = _map_it->value.GetString();
+                    {{~else if field.ctype.value_type.is_enum~}}
+                        {{format_field_name __code_style field.name}}[_key] = ({{value_type_name}})_map_it->value.GetInt();
+                    {{~else if field.ctype.value_type.is_bean~}}
+                        {
+                            {{value_type_name}} _elem;
+                            _elem = {{make_type_cpp_name field.ctype.value_type.def_bean}}::deserialize{{field.ctype.value_type.def_bean.name}}(_map_it->value);
+                            {{format_field_name __code_style field.name}}[_key] = _elem;
+                        }
+                    {{~else~}}
+                        {{format_field_name __code_style field.name}}[_key] = _map_it->value.GetInt();
+                    {{~end~}}
+                }
+            }
+        }
+    {{~else~}}
+        // TODO: Handle field '{{field.name}}' of type '{{declaring_type_name field.ctype}}'
+        // (Fields of this type need custom deserialization logic)
+    {{~end~}}
+    {{~end~}}
+
+    return true;
+}
+
+::luban::SharedPtr<{{make_cpp_name bean.full_name}}> {{make_cpp_name bean.full_name}}::deserialize{{bean.name}}(const Value& _json)
+{
+{{~if bean.is_abstract_type~}}
+    std::string typeName = _json.HasMember("$type") ? _json["$type"].GetString() : "";
+    ::luban::SharedPtr<{{make_cpp_name bean.full_name}}> _out;
+    {{~for child in bean.hierarchy_not_abstract_children~}}
+    if (typeName == "{{impl_data_type child bean}}") { _out.reset(LUBAN_NEW({{make_type_cpp_name child}})); if (_out->deserialize(_json)) { return _out; } else { _out.reset(); return nullptr;} }
+    {{~end~}}
+    return nullptr;
+{{~else~}}
+    ::luban::SharedPtr<{{make_cpp_name bean.full_name}}> _out;
+    _out.reset(LUBAN_NEW({{make_type_cpp_name bean}}));
+    if (_out->deserialize(_json))
+    {
+        return _out;
+    }
+    else
+    {
+        _out.reset();
+        return nullptr;
+    }
+{{~end~}}
+}
+
+{{~end~}}
+{{namespace_with_grace_end __top_module}}

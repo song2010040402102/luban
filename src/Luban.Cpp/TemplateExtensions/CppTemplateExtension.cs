@@ -22,6 +22,7 @@ using Luban.Defs;
 using Luban.Types;
 using Luban.Utils;
 using Scriban.Runtime;
+using System.Linq;
 using System.Text;
 
 namespace Luban.Cpp.TemplateExtensions;
@@ -30,12 +31,22 @@ public class CppTemplateExtension : ScriptObject
 {
     public static string MakeTypeCppName(DefTypeBase type)
     {
-        return TypeUtil.MakeCppFullName(type.Namespace, type.Name);
+        return TypeUtil.MakeCppFullName(AddNsPrefix(type.Namespace), type.Name);
     }
 
     public static string MakeCppName(string typeName)
     {
-        return TypeUtil.MakeCppFullName("", typeName);
+        // typeName could be a full name like "BGSpell.ModItem.ActionMod.Base"
+        // Need to split into namespace and name, add NS_ prefix to namespace parts
+        int lastDotIndex = typeName.LastIndexOf('.');
+        if (lastDotIndex < 0)
+        {
+            // No namespace, just return the name as is
+            return typeName;
+        }
+        string ns = typeName.Substring(0, lastDotIndex);
+        string name = typeName.Substring(lastDotIndex + 1);
+        return TypeUtil.MakeCppFullName(AddNsPrefix(ns), name);
     }
 
     public static string GetterName(string originName)
@@ -51,12 +62,21 @@ public class CppTemplateExtension : ScriptObject
 
     public static string NamespaceWithGraceBegin(string ns)
     {
-        return TypeUtil.MakeCppNamespaceBegin(ns);
+        return TypeUtil.MakeCppNamespaceBegin(AddNsPrefix(ns));
     }
 
     public static string NamespaceWithGraceEnd(string ns)
     {
-        return TypeUtil.MakeCppNamespaceEnd(ns);
+        return TypeUtil.MakeCppNamespaceEnd(AddNsPrefix(ns));
+    }
+
+    private static string AddNsPrefix(string ns)
+    {
+        if (string.IsNullOrEmpty(ns))
+        {
+            return ns;
+        }
+        return string.Join(".", ns.Split('.').Select(n => "NS_" + n));
     }
 
     public static string GetValueOfNullableType(TType type, string varName)

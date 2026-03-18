@@ -8,7 +8,7 @@
     /// {{escape_comment comment}}
     /// </summary>
 {{~end~}}
-    enum class {{__name}}
+    enum {{__name}}
     {
         {{~ for item in items ~}}
 {{~if item.comment != '' ~}}

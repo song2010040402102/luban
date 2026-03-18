@@ -18,6 +18,12 @@ type {{go_full_name}} struct {
     {{~end~}}
 }
 
+{{~for field in hierarchy_fields ~}}
+func (m *{{go_full_name}}) {{format_field_name __code_style field.name | string.capitalize}}() {{declaring_type_name field.ctype}} {
+	return m.{{format_field_name __code_style field.name}}
+}
+{{~end~}}
+
 const TypeId_{{go_full_name}} = {{__this.id}}
 
 func (*{{go_full_name}}) GetTypeId() int32 {

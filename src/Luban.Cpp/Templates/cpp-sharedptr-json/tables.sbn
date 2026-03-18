@@ -1,0 +1,27 @@
+class {{__name}}
+{
+    public:
+    {{~for table in __tables ~}}
+{{~if table.comment != '' ~}}
+    /**
+     * {{escape_comment table.comment}}
+     */
+{{~end~}}
+     {{make_cpp_name table.full_name}} {{table.name}};
+    {{~end~}}
+
+    bool load(::luban::Loader<std::string> loader)
+    {
+        {{~for table in __tables~}}
+        {
+            std::string jsonStr;
+            if (!loader(jsonStr, "{{table.output_data_file}}")) return false;
+            Document _json;
+            _json.Parse(jsonStr.c_str());
+            if (_json.HasParseError()) return false;
+            if (!{{table.name}}.load(_json)) return false;
+        }
+        {{~end~}}
+        return true;
+    }
+};
